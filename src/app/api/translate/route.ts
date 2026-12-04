@@ -1,7 +1,31 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/request-body";
+import { rejectCrossSiteWrite } from "@/lib/request-guard";
 import { getLanguageInfo } from "@/lib/translation-languages";
 
 export const dynamic = "force-dynamic";
+
+const TRANSLATE_TIMEOUT_MS = 10_000;
+const MAX_CONCURRENCY = 6;
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.min(limit, items.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIndex < items.length) {
+        const index = nextIndex++;
+        results[index] = await fn(items[index]);
+      }
+    }),
+  );
+  return results;
+}
 
 async function translateSingle(text: string, targetGCode: string, sourceGCode = "es"): Promise<string> {
   const trimmed = text.trim();
@@ -19,6 +43,7 @@ async function translateSingle(text: string, targetGCode: string, sourceGCode = 
         Accept: "application/json",
       },
       cache: "no-store",
+      signal: AbortSignal.timeout(TRANSLATE_TIMEOUT_MS),
     });
 
     if (!res.ok) {
@@ -41,9 +66,14 @@ async function translateSingle(text: string, targetGCode: string, sourceGCode = 
 }
 
 export async function POST(req: Request) {
+  const blocked = rejectCrossSiteWrite(req);
+  if (blocked) {
+    return NextResponse.json({ ok: false, error: blocked.error }, { status: blocked.status });
+  }
   try {
-    const body = await req.json().catch(() => ({}));
-    const { texts, targetLangs, sourceLang = "es" } = body as {
+    const input = await readJsonBody(req, 1024 * 1024);
+    if (input.response) return input.response;
+    const { texts, targetLangs, sourceLang = "es" } = (input.value || {}) as {
       texts?: string[];
       targetLangs?: string[];
       sourceLang?: string;
@@ -75,13 +105,11 @@ export async function POST(req: Request) {
         continue;
       }
 
-      // Traducir todos los textos únicos para este idioma
-      const promises = uniqueTexts.map(async (text) => {
+      // Traducir los textos únicos con concurrencia acotada para evitar rate limits
+      const results = await mapWithConcurrency(uniqueTexts, MAX_CONCURRENCY, async (text) => {
         const translated = await translateSingle(text, targetInfo.gCode, sourceInfo.gCode);
         return { text, translated };
       });
-
-      const results = await Promise.all(promises);
       for (const res of results) {
         translations[targetCode][res.text] = res.translated;
       }

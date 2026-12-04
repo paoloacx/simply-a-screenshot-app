@@ -122,7 +122,7 @@ export function StyleLab({
       const w = el.offsetWidth;
       const h = el.offsetHeight;
       const rendered = await renderSlide(el, w, h, "#F4F3EF");
-      const png = await rendered.toPng(w, h);
+      const png = await rendered.toPng(w, h).finally(() => rendered.dispose());
       const url = URL.createObjectURL(new Blob([png as BlobPart], { type: "image/png" }));
       const a = document.createElement("a");
       a.href = url;

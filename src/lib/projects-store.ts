@@ -91,24 +91,34 @@ const metaCache = new Map<string, { sig: string; meta: ProjectMeta }>();
 async function listMetas(): Promise<ProjectMeta[]> {
   let names: string[];
   try { names = await fs.readdir(dir()); }
-  catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return []; throw e; }
-  const metas: ProjectMeta[] = [];
-  for (const name of names) {
-    if (!name.endsWith(".json")) continue;
-    const id = name.slice(0, -5);
-    if (!isValidId(id)) continue;
-    try {
-      const st = await fs.stat(fileOf(id));
-      const sig = `${st.mtimeMs}:${st.size}`;
-      const hit = metaCache.get(id);
-      if (hit && hit.sig === sig) { metas.push(hit.meta); continue; }
-      const r = await readWrapperRaw(id);
-      if (!r) continue;
-      metaCache.set(id, { sig, meta: r.wrapper.meta });
-      metas.push(r.wrapper.meta);
-    } catch { /* skip unreadable files */ }
+  catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") { metaCache.clear(); return []; } throw e; }
+  const ids = names
+    .filter((name) => name.endsWith(".json"))
+    .map((name) => name.slice(0, -5))
+    .filter((id) => isValidId(id));
+  const idSet = new Set(ids);
+  for (const cachedId of metaCache.keys()) {
+    if (!idSet.has(cachedId)) metaCache.delete(cachedId);
   }
-  return metas.sort((a, b) => b.updatedAt - a.updatedAt);
+  const results = await Promise.all(
+    ids.map(async (id): Promise<ProjectMeta | null> => {
+      try {
+        const st = await fs.stat(fileOf(id));
+        const sig = `${st.mtimeMs}:${st.size}`;
+        const hit = metaCache.get(id);
+        if (hit && hit.sig === sig) return hit.meta;
+        const r = await readWrapperRaw(id);
+        if (!r) return null;
+        metaCache.set(id, { sig, meta: r.wrapper.meta });
+        return r.wrapper.meta;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return results
+    .filter((m): m is ProjectMeta => m !== null)
+    .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 async function readActiveId(): Promise<string | null> {

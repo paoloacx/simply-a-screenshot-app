@@ -43,7 +43,7 @@ type Props = {
   onAdd: (slide: Slide) => void;
 };
 
-export function Sidebar({
+export const Sidebar = React.memo(function Sidebar({
   slides,
   activeId,
   device,
@@ -67,6 +67,7 @@ export function Sidebar({
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+  const slideIds = React.useMemo(() => slides.map((s) => s.id), [slides]);
 
   const handleDragEnd = (e: DragEndEvent) => {
     const { active, over } = e;
@@ -88,7 +89,7 @@ export function Sidebar({
 
       <div className="flex-1 overflow-y-auto p-2">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-          <SortableContext items={slides.map((s) => s.id)} strategy={verticalListSortingStrategy}>
+          <SortableContext items={slideIds} strategy={verticalListSortingStrategy}>
             <div className="space-y-1.5">
               {slides.map((slide, i) => (
                 <SlideThumb
@@ -106,9 +107,9 @@ export function Sidebar({
                   fontFamily={fontFamily}
                   connectedCanvas={connectedCanvas}
                   scene={scene}
-                  onSelect={() => onSelect(slide.id)}
-                  onDelete={() => onDelete(slide.id)}
-                  onDuplicate={() => onDuplicate(slide.id)}
+                  onSelect={onSelect}
+                  onDelete={onDelete}
+                  onDuplicate={onDuplicate}
                 />
               ))}
               {slides.length === 0 && (
@@ -147,4 +148,4 @@ export function Sidebar({
       </div>
     </div>
   );
-}
+});

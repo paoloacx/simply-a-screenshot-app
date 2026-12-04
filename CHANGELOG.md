@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.3
+
+- Upgrade Next.js to 16.5.0 to address known security advisories.
+- Improve editor rendering performance with `React.memo` on `Sidebar`,
+  `SlideThumb`, `Inspector`, and extracted `inspector-typography` /
+  `inspector-ideas` modules, plus memoized theme and export device lists.
+- Improve export memory efficiency and speed with `willReadFrequently` canvas
+  readback and explicit canvas buffer disposal after each rendered slide.
+- Harden `/api/translate` with same-origin checks, request size limits,
+  10-second timeouts, and bounded concurrency to prevent rate-limiting.
+- Add an LRU cap to the client image cache, parallelize project metadata
+  scanning, and harden Electron server startup and shutdown.
+
 ## 1.0.2
 
 - Update the default App Store export size for iPhone (and CarPlay's iPhone

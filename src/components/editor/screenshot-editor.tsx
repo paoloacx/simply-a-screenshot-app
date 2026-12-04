@@ -162,7 +162,10 @@ export function ScreenshotEditor() {
 
   const activeSlide =
     currentSlides.find((s) => s.id === activeSlideId) || currentSlides[0] || null;
-  const theme = themeById(state.themeId, state.palette);
+  const theme = React.useMemo(
+    () => themeById(state.themeId, state.palette),
+    [state.themeId, state.palette],
+  );
   const onUpdatePalette = React.useCallback(
     (patch: Partial<Palette>) => {
       setState((p) => {
@@ -768,7 +771,7 @@ export function ScreenshotEditor() {
           try {
             const rendered = await captureSlide(el, plan.cW, plan.cH);
             if (rendered.missingImages > 0) incomplete.push(label);
-            png = rendered.toPng(plan.size.w, plan.size.h);
+            png = rendered.toPng(plan.size.w, plan.size.h).finally(() => rendered.dispose());
           } catch (e) {
             fail(e);
             await encoding;
@@ -969,18 +972,22 @@ export function ScreenshotEditor() {
   };
 
   const busy = !!exporting;
-  const exportDevices = (Object.keys(DEVICE_LABEL) as Device[])
-    .map((id) => {
-      const slides = state.slidesByDevice[id] || [];
-      return {
-        id,
-        label: tr(DEVICE_LABEL[id] || id),
-        slideCount: slides.length,
-        starter: isStarterDeck(slides),
-      };
-    })
-    .filter((device) => device.slideCount > 0 && (!device.starter || device.id === state.device))
-    .map(({ starter: _starter, ...device }) => device);
+  const exportDevices = React.useMemo(
+    () =>
+      (Object.keys(DEVICE_LABEL) as Device[])
+        .map((id) => {
+          const slides = state.slidesByDevice[id] || [];
+          return {
+            id,
+            label: tr(DEVICE_LABEL[id] || id),
+            slideCount: slides.length,
+            starter: isStarterDeck(slides),
+          };
+        })
+        .filter((device) => device.slideCount > 0 && (!device.starter || device.id === state.device))
+        .map(({ starter: _starter, ...device }) => device),
+    [state.slidesByDevice, state.device, uiLocale],
+  );
 
   const exportState = exportProject ?? state;
   const exportSlides = exportState.slidesByDevice[exportState.device] || [];

@@ -43,8 +43,10 @@ async function startServer(appDir) {
       handle(req, res);
     });
 
+    server.once("error", reject);
     server.listen(port, "127.0.0.1", (err) => {
       if (err) return reject(err);
+      server.removeListener("error", reject);
       console.log(`[Next.js Server] Ready on http://127.0.0.1:${port}`);
       resolve({ server, port });
     });
@@ -454,6 +456,9 @@ app.on("before-quit", () => {
 app.on("will-quit", () => {
   if (serverInstance) {
     serverInstance.close();
+    if (typeof serverInstance.closeAllConnections === "function") {
+      serverInstance.closeAllConnections();
+    }
     serverInstance = null;
   }
 });

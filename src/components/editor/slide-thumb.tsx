@@ -25,15 +25,15 @@ type Props = {
   fontFamily?: string;
   connectedCanvas: boolean;
   scene?: Scene;
-  onSelect: () => void;
-  onDelete: () => void;
-  onDuplicate: () => void;
+  onSelect: (id: string) => void;
+  onDelete: (id: string) => void;
+  onDuplicate: (id: string) => void;
 };
 
 // Thumb tile target width (pixels). Height is derived from device aspect.
 const THUMB_W = 60;
 
-export function SlideThumb({
+function SlideThumbInner({
   slide,
   slides,
   index,
@@ -93,7 +93,7 @@ export function SlideThumb({
 
       <button
         type="button"
-        onClick={onSelect}
+        onClick={() => onSelect(slide.id)}
         className="flex flex-1 items-center gap-3 overflow-hidden text-left"
       >
         <div
@@ -171,7 +171,7 @@ export function SlideThumb({
           size="icon"
           variant="ghost"
           className="h-6 w-6"
-          onClick={onDuplicate}
+          onClick={() => onDuplicate(slide.id)}
           aria-label={t("Duplicar pantalla {n}", { n: index + 1 })}
           title={t("Duplicar pantalla")}
         >
@@ -182,7 +182,7 @@ export function SlideThumb({
           size="icon"
           variant="ghost"
           className="h-6 w-6 hover:text-destructive"
-          onClick={onDelete}
+          onClick={() => onDelete(slide.id)}
           aria-label={t("Eliminar pantalla {n}", { n: index + 1 })}
           title={t("Eliminar pantalla")}
         >
@@ -192,3 +192,32 @@ export function SlideThumb({
     </div>
   );
 }
+
+export const SlideThumb = React.memo(SlideThumbInner, (prev, next) => {
+  if (
+    prev.slide !== next.slide ||
+    prev.index !== next.index ||
+    prev.active !== next.active ||
+    prev.device !== next.device ||
+    prev.orientation !== next.orientation ||
+    prev.theme !== next.theme ||
+    prev.locale !== next.locale ||
+    prev.appName !== next.appName ||
+    prev.appIcon !== next.appIcon ||
+    prev.fontFamily !== next.fontFamily ||
+    prev.connectedCanvas !== next.connectedCanvas ||
+    prev.scene !== next.scene ||
+    prev.slides.length !== next.slides.length ||
+    prev.onSelect !== next.onSelect ||
+    prev.onDelete !== next.onDelete ||
+    prev.onDuplicate !== next.onDuplicate
+  ) {
+    return false;
+  }
+  if (next.connectedCanvas) {
+    // Only immediate neighbours are visible inside this thumbnail's connected strip.
+    if (prev.slides[prev.index - 1] !== next.slides[next.index - 1]) return false;
+    if (prev.slides[prev.index + 1] !== next.slides[next.index + 1]) return false;
+  }
+  return true;
+});

@@ -37,6 +37,8 @@ type Box = { x: number; y: number; w: number; h: number };
 export type RenderedSlide = {
   /** Draw the settled slide at the given export size as opaque 24-bit PNG bytes. */
   toPng: (w: number, h: number) => Promise<Uint8Array>;
+  /** Release the backing canvas memory once all exports from this slide are queued. */
+  dispose: () => void;
   /** Visible images that never appeared in the render. 0 when all is well. */
   missingImages: number;
 };
@@ -131,7 +133,7 @@ export async function renderSlide(
   );
   await Promise.all(visible.map((image) => image.decode().catch(() => undefined)));
 
-  const { ctx: scratch } = createContext(FINGERPRINT_SIZE, FINGERPRINT_SIZE, true);
+  const { canvas: scratchCanvas, ctx: scratch } = createContext(FINGERPRINT_SIZE, FINGERPRINT_SIZE, true);
 
   // Inner 60% of each visible image, in canvas pixels. The inset keeps bezels,
   // rounded corners and overlapping frames out of the comparison. An image
@@ -167,7 +169,7 @@ export async function renderSlide(
     filter: (node) => !(node instanceof HTMLImageElement) || isVisible(node),
   });
 
-  const { canvas, ctx } = createContext(width, height);
+  const { canvas, ctx } = createContext(width, height, true);
   const draw = (image: HTMLImageElement) => {
     ctx.fillStyle = backgroundColor;
     ctx.fillRect(0, 0, width, height);
@@ -175,34 +177,45 @@ export async function renderSlide(
   };
 
   let missingImages = 0;
-  const blankSvg = boxes.length > 0 ? blankImages(svg) : null;
-  if (blankSvg) {
-    draw(await loadImage(blankSvg));
-    const baseline = fingerprint(canvas, boxes, scratch);
-    const image = await loadImage(svg);
-    let prev: string[] | null = null;
-    let painted: boolean[] = boxes.map(() => false);
-    const deadline = performance.now() + SETTLE_TIMEOUT_MS;
-    for (;;) {
-      draw(image);
-      const cur = fingerprint(canvas, boxes, scratch);
-      painted = cur.map((fp, i) => fp !== baseline[i]);
-      const stable = prev !== null && cur.every((fp, i) => fp === prev![i]);
-      if ((stable && painted.every(Boolean)) || performance.now() > deadline) break;
-      prev = cur;
-      await nextFrame();
-      await sleep(SETTLE_POLL_MS);
+  try {
+    const blankSvg = boxes.length > 0 ? blankImages(svg) : null;
+    if (blankSvg) {
+      draw(await loadImage(blankSvg));
+      const baseline = fingerprint(canvas, boxes, scratch);
+      const image = await loadImage(svg);
+      let prev: string[] | null = null;
+      let painted: boolean[] = boxes.map(() => false);
+      const deadline = performance.now() + SETTLE_TIMEOUT_MS;
+      for (;;) {
+        draw(image);
+        const cur = fingerprint(canvas, boxes, scratch);
+        painted = cur.map((fp, i) => fp !== baseline[i]);
+        const stable = prev !== null && cur.every((fp, i) => fp === prev![i]);
+        if ((stable && painted.every(Boolean)) || performance.now() > deadline) break;
+        prev = cur;
+        await nextFrame();
+        await sleep(SETTLE_POLL_MS);
+      }
+      missingImages = painted.filter((p) => !p).length;
+    } else {
+      draw(await loadImage(svg));
     }
-    missingImages = painted.filter((p) => !p).length;
-  } else {
-    draw(await loadImage(svg));
+  } finally {
+    scratchCanvas.width = 0;
+    scratchCanvas.height = 0;
   }
+
+  const dispose = () => {
+    canvas.width = 0;
+    canvas.height = 0;
+  };
 
   return {
     missingImages,
+    dispose,
     toPng: (w, h) => {
       if (w === width && h === height) return encodeCanvasPng(canvas);
-      const { canvas: out, ctx: octx } = createContext(w, h);
+      const { canvas: out, ctx: octx } = createContext(w, h, true);
       octx.imageSmoothingEnabled = true;
       octx.imageSmoothingQuality = "high";
       // Cover, not stretch: some slots differ from the canvas aspect by a few
@@ -212,7 +225,10 @@ export async function renderSlide(
       const dw = width * scale;
       const dh = height * scale;
       octx.drawImage(canvas, (w - dw) / 2, (h - dh) / 2, dw, dh);
-      return encodeCanvasPng(out);
+      return encodeCanvasPng(out).finally(() => {
+        out.width = 0;
+        out.height = 0;
+      });
     },
   };
 }

@@ -2,11 +2,25 @@
 // Pre-loads images as base64 data URIs so html-to-image exports without
 // non-deterministic image fetch races. Always use img(path) in render.
 
+const MAX_CACHE_ENTRIES = 150;
 const cache = new Map<string, string>();
 // Natural pixel size of each cached image, so frames can check a capture's aspect.
 const sizes = new Map<string, { w: number; h: number }>();
 const failed = new Set<string>();
 const pending = new Map<string, Promise<void>>();
+
+function putCache(path: string, dataUrl: string, size?: { w: number; h: number }) {
+  if (cache.has(path)) cache.delete(path);
+  cache.set(path, dataUrl);
+  if (size) sizes.set(path, size);
+  failed.delete(path);
+  while (cache.size > MAX_CACHE_ENTRIES) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+    sizes.delete(oldest);
+  }
+}
 
 async function fetchAsDataUrl(path: string): Promise<{ data: string; w: number; h: number } | null> {
   try {
@@ -52,7 +66,7 @@ export async function preloadImages(
         const task = fetchAsDataUrl(p).then((loaded) => {
           // A newer upload may have populated the same content-addressed URL.
           if (cache.has(p)) return;
-          if (loaded) { cache.set(p, loaded.data); sizes.set(p, { w: loaded.w, h: loaded.h }); failed.delete(p); }
+          if (loaded) putCache(p, loaded.data, { w: loaded.w, h: loaded.h });
           else failed.add(p);
         }).finally(() => pending.delete(p));
         pending.set(p, task);
@@ -65,13 +79,18 @@ export function img(path: string | undefined): string {
   if (!path) return "";
   if (path.startsWith("data:")) return path;
   if (failed.has(path)) return "";
-  return cache.get(path) || path;
+  const hit = cache.get(path);
+  if (hit !== undefined) {
+    // Refresh LRU order so active project assets stay warm.
+    cache.delete(path);
+    cache.set(path, hit);
+    return hit;
+  }
+  return path;
 }
 
 export function setImage(path: string, dataUrl: string, size?: { w: number; h: number }) {
-  cache.set(path, dataUrl);
-  if (size) sizes.set(path, size);
-  failed.delete(path);
+  putCache(path, dataUrl, size);
 }
 
 /** Natural size of a preloaded image, if known. */

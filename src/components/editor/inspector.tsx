@@ -12,19 +12,13 @@ import {
   ChevronUp,
   ImagePlus,
   Languages,
-  Laptop,
-  Lightbulb,
   Maximize2,
   Plus,
   RotateCcw,
-  Smartphone,
   RotateCw,
-  Tablet,
+  Smartphone,
   Trash2,
-  Tv,
   Type,
-  Watch,
-  Square,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -46,9 +40,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { CANVAS, DEVICE_LABEL, LAYOUT_LABEL, MOCKUP_KINDS, isCreative, layoutHint, layoutLabel } from "@/lib/constants";
-import { DUO_COMPANION, duoGeometry, isDuoDevice } from "@/lib/frame-assets";
-import { COPY_IDEA_SLOTS, LABEL_CATEGORIES, LABEL_SUGGESTIONS } from "@/lib/copy-ideas";
+import { DEVICE_LABEL, LAYOUT_LABEL, MOCKUP_KINDS, isCreative, layoutHint, layoutLabel } from "@/lib/constants";
+import { DUO_COMPANION, isDuoDevice } from "@/lib/frame-assets";
 import { nid } from "@/lib/defaults";
 import { img } from "@/lib/image-cache";
 import {
@@ -69,12 +62,7 @@ import { relativeLuminance, slideColors } from "@/lib/contrast";
 import { t as tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import {
-  cleanTypography,
   defaultTextElementFontSize,
-  FONT_SCALE_DEFAULT,
-  FONT_SCALE_MAX,
-  FONT_SCALE_MIN,
-  slideFontScales,
   textElementFontSizeRange,
 } from "@/lib/typography";
 import type {
@@ -90,7 +78,6 @@ import type {
   Palette,
   Slide,
   SlideLayout,
-  SlideTypography,
   TextElement,
   TextShadowStyle,
   Theme,
@@ -98,7 +85,8 @@ import type {
 import { BackgroundControls } from "./background-controls";
 import { ScreenshotPicker } from "./screenshot-picker";
 import { CalloutControls } from "./callout-controls";
-import { DUO_FIT_TOLERANCE, captureFits } from "./device-frames";
+import { BADGE_PRESETS, CaptureNote, CopyIdeasMenu, LabelIdeasMenu, MockupIcon } from "./inspector-ideas";
+import { ResetButton, TextColorSelector, TypographySection } from "./inspector-typography";
 import { calloutAvailable, getCanvas, getElementTransform, getMockupAspect } from "./slide-canvas";
 
 type Props = {
@@ -127,95 +115,7 @@ const ELEMENT_LABEL: Record<BuiltInElementId, string> = {
   callout: "Lupa de detalle",
 };
 
-function TextColorSelector({
-  value,
-  isAuto,
-  autoLabel = "Auto",
-  theme,
-  onChange,
-  onReset,
-}: {
-  value: string;
-  isAuto: boolean;
-  autoLabel?: string;
-  theme: Theme;
-  onChange: (hex: string) => void;
-  onReset: () => void;
-}) {
-  const swatches = [
-    { label: "B", name: "Base", color: theme.bg, tooltip: "Color Base de la paleta" },
-    { label: "S", name: "Sec.", color: theme.bgAlt, tooltip: "Color Secundario de la paleta" },
-    { label: "E", name: "Extra", color: theme.accent, tooltip: "Color Extra / Acento" },
-    { label: "W", name: "Blanco", color: "#FFFFFF", tooltip: "Blanco puro" },
-    { label: "N", name: "Negro", color: "#0A0A0C", tooltip: "Negro profundo" },
-  ];
-
-  return (
-    <div className="space-y-1">
-      <div className="flex items-center gap-1">
-        <Button
-          type="button"
-          size="sm"
-          variant={isAuto ? "default" : "outline"}
-          className="h-6 px-1.5 text-[10px] font-medium"
-          onClick={onReset}
-          title={`Usar color automático (${autoLabel})`}
-        >
-          {autoLabel}
-        </Button>
-        {swatches.map((s) => {
-          const isSelected = !isAuto && value.toUpperCase() === s.color.toUpperCase();
-          const dark = (relativeLuminance(s.color) ?? 1) < 0.18;
-          return (
-            <button
-              key={s.label}
-              type="button"
-              onClick={() => onChange(s.color)}
-              title={`${s.tooltip} (${s.color})`}
-              className={cn(
-                "relative h-6 flex-1 rounded border transition-all flex items-center justify-center p-0",
-                isSelected
-                  ? "ring-2 ring-primary ring-offset-1 border-foreground"
-                  : "border-border/70 hover:scale-105"
-              )}
-              style={{ backgroundColor: s.color }}
-            >
-              <span
-                className={cn(
-                  "text-[9px] font-bold tracking-tight select-none",
-                  dark ? "text-white" : "text-black"
-                )}
-              >
-                {s.label}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <div className="flex items-center gap-1.5">
-        <input
-          type="color"
-          value={value}
-          onChange={(e) => onChange(e.target.value.toUpperCase())}
-          className="h-6 w-7 cursor-pointer rounded border bg-transparent p-0.5 shrink-0"
-          aria-label={tr("Selector de color personalizado")}
-        />
-        <Input
-          value={isAuto ? "" : value}
-          placeholder={isAuto ? `${value} (Automático)` : "#HEX"}
-          onChange={(e) => {
-            const hex = cleanHexColor(e.target.value.toUpperCase());
-            if (hex) onChange(hex);
-            else if (!e.target.value.trim()) onReset();
-          }}
-          className="h-6 font-mono text-[11px] uppercase flex-1"
-        />
-      </div>
-    </div>
-  );
-}
-
-export function Inspector({
+export const Inspector = React.memo(function Inspector({
   slide,
   device,
   orientation,
@@ -596,196 +496,7 @@ export function Inspector({
       </div>
     </div>
   );
-}
-
-// iPhone Duo frames show a capture uncropped only when it came from that display.
-function CaptureNote({ device, src }: { device: Device; src: string }) {
-  if (!isDuoDevice(device)) return null;
-  const { w, h } = CANVAS[device];
-  const fits = !src || captureFits(src, duoGeometry(device).screenAspect, DUO_FIT_TOLERANCE);
-  return (
-    <p className={cn("text-[11px] leading-relaxed", fits ? "text-muted-foreground" : "text-amber-600")}>
-      {fits
-        ? `Use a ${w} × ${h} capture from the ${DEVICE_LABEL[device].replace(/ \(landscape\)$/, "")} display${device.endsWith("-landscape") ? " in landscape" : ""}.`
-        : `This capture isn't ${w} × ${h} (${DEVICE_LABEL[device]}), so it is letterboxed, not cropped. Capture on that display.`}
-    </p>
-  );
-}
-
-function CopyIdeasMenu({ onPick }: { onPick: (formula: string) => void }) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
-          title="Insertar fórmula de titular en español, luego reemplaza el texto entre [corchetes]"
-        >
-          <Lightbulb className="h-3 w-3 text-amber-500" />
-          {tr("Ideas de titular")}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="max-h-[420px] w-80 overflow-y-auto">
-        {COPY_IDEA_SLOTS.map((slot, i) => (
-          <React.Fragment key={slot.id}>
-            {i > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuLabel className="text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">
-              {slot.name}
-            </DropdownMenuLabel>
-            {slot.ideas.map((idea) => (
-              <DropdownMenuItem
-                key={idea.formula}
-                onSelect={() => onPick(idea.formula)}
-                className="flex-col items-start gap-0.5 cursor-pointer"
-              >
-                <span className="text-xs font-medium">{idea.formula.replace(/\n/g, " / ")}</span>
-                <span className="text-[11px] text-muted-foreground">{idea.example}</span>
-              </DropdownMenuItem>
-            ))}
-          </React.Fragment>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-function LabelIdeasMenu({ onPick }: { onPick: (label: string) => void }) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
-          title="Insertar etiqueta sugerida en español (admite 1 o 2 líneas)"
-        >
-          <Lightbulb className="h-3 w-3 text-amber-500" />
-          {tr("Ideas etiqueta")}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="max-h-[420px] w-80 overflow-y-auto">
-        {LABEL_CATEGORIES.map((cat, i) => {
-          const items = LABEL_SUGGESTIONS.filter((s) => s.category === cat.id);
-          if (items.length === 0) return null;
-          return (
-            <React.Fragment key={cat.id}>
-              {i > 0 && <DropdownMenuSeparator />}
-              <DropdownMenuLabel className="text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">
-                {cat.name}
-              </DropdownMenuLabel>
-              {items.map((item) => (
-                <DropdownMenuItem
-                  key={item.id}
-                  onSelect={() => onPick(item.label)}
-                  className="flex-col items-start gap-0.5 cursor-pointer"
-                >
-                  <div className="flex items-center gap-1.5 w-full">
-                    <span className="text-xs font-semibold tracking-wide text-foreground">
-                      {item.label.replace(/\n/g, " / ")}
-                    </span>
-                    {item.label.includes("\n") && (
-                      <span className="rounded bg-primary/10 px-1 py-0.2 text-[9px] font-bold text-primary ml-auto">
-                        2 líneas
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-[10px] text-muted-foreground">{item.desc}</span>
-                </DropdownMenuItem>
-              ))}
-            </React.Fragment>
-          );
-        })}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-const BADGE_PRESETS = [
-  {
-    id: "rating-dark",
-    name: "5.0 Rating · Top Rated (Dark)",
-    desc: "★★★★★ 5.0 Rating (Frosted dark pill)",
-    src: "/badges/rating-pill-dark.svg",
-    widthFraction: 0.52,
-    heightFraction: 0.11,
-  },
-  {
-    id: "rating-light",
-    name: "5.0 Rating · Top Rated (Light)",
-    desc: "★★★★★ 5.0 Rating (Studio white pill)",
-    src: "/badges/rating-pill-light.svg",
-    widthFraction: 0.52,
-    heightFraction: 0.11,
-  },
-  {
-    id: "ad-free",
-    name: "100% Ad-Free Experience",
-    desc: "Pure & uninterrupted experience",
-    src: "/badges/ad-free.svg",
-    widthFraction: 0.54,
-    heightFraction: 0.11,
-  },
-  {
-    id: "privacy-shield",
-    name: "100% Private & Secure",
-    desc: "Zero tracking · No data collected",
-    src: "/badges/privacy-shield.svg",
-    widthFraction: 0.56,
-    heightFraction: 0.11,
-  },
-  {
-    id: "no-subscription",
-    name: "No Subscription · Pay Once",
-    desc: "Lifetime access · No recurring fees",
-    src: "/badges/no-subscription.svg",
-    widthFraction: 0.55,
-    heightFraction: 0.11,
-  },
-  {
-    id: "offline-ready",
-    name: "Works 100% Offline",
-    desc: "No internet connection needed",
-    src: "/badges/offline-ready.svg",
-    widthFraction: 0.55,
-    heightFraction: 0.11,
-  },
-  {
-    id: "indie-crafted",
-    name: "Indie Crafted with Care",
-    desc: "Built with love by independent creators",
-    src: "/badges/indie-crafted.svg",
-    widthFraction: 0.53,
-    heightFraction: 0.11,
-  },
-  {
-    id: "app-store-en",
-    name: "Download on the App Store",
-    desc: "Official Apple App Store badge",
-    src: "/badges/app-store-en.svg",
-    widthFraction: 0.48,
-    heightFraction: 0.13,
-  },
-];
-
-function MockupIcon({ kind, className }: { kind: MockupKind; className?: string }) {
-  switch (kind) {
-    case "ipad":
-      return <Tablet className={className} />;
-    case "mac":
-      return <Laptop className={className} />;
-    case "watchos":
-      return <Watch className={className} />;
-    case "tvos":
-      return <Tv className={className} />;
-    case "frameless":
-      return <Square className={className} />;
-    default:
-      return <Smartphone className={className} />;
-  }
-}
+});
 
 function ElementTransformControls({
   slide,
@@ -1982,162 +1693,6 @@ function LayerButton({
       aria-label={label}
     >
       {children}
-    </Button>
-  );
-}
-
-function TypographySection({
-  slide,
-  isFeatureGraphic,
-  onChange,
-}: {
-  slide: Slide;
-  isFeatureGraphic: boolean;
-  onChange: (patch: Partial<Slide>) => void;
-}) {
-  const scales = slideFontScales(slide);
-  const customized = !!cleanTypography(slide.typography);
-
-  function patchTypography(patch: Partial<SlideTypography>) {
-    onChange({
-      typography: cleanTypography({ ...slide.typography, ...patch }),
-    });
-  }
-
-  return (
-    <div className="space-y-3 rounded-md border bg-muted/30 p-3">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <Label className="text-xs font-semibold">{tr("Tipografía y Tamaños")}</Label>
-          <p className="text-[11px] text-muted-foreground">
-            {tr("Escala relativa al diseño predeterminado.")}
-          </p>
-        </div>
-        {customized && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-6 shrink-0 gap-1 px-1.5 text-[11px] text-muted-foreground"
-            onClick={() => onChange({ typography: undefined })}
-            title={tr("Restablecer tamaños al 100%")}
-          >
-            <RotateCcw className="h-3 w-3" />
-            Restablecer
-          </Button>
-        )}
-      </div>
-      {!isFeatureGraphic && (
-        <FontScaleSlider
-          label={tr("Etiqueta superior")}
-          value={scales.labelScale}
-          onChange={(value) => patchTypography({ labelScale: value })}
-        />
-      )}
-      {isFeatureGraphic && (
-        <FontScaleSlider
-          label={tr("Nombre de app")}
-          value={scales.appNameScale}
-          onChange={(value) => patchTypography({ appNameScale: value })}
-        />
-      )}
-      <FontScaleSlider
-        label={tr(isFeatureGraphic ? "Eslogan" : "Titular")}
-        value={scales.headlineScale}
-        onChange={(value) => patchTypography({ headlineScale: value })}
-      />
-
-      {/* Control de Sombra de Texto */}
-      <div className="space-y-1.5 pt-2 border-t">
-        <Label className="text-[11px] text-muted-foreground font-medium">{tr("Sombra de los textos")}</Label>
-        <Select
-          value={slide.textShadow || "none"}
-          onValueChange={(val) => onChange({ textShadow: val as TextShadowStyle })}
-        >
-          <SelectTrigger className="h-7 text-xs" aria-label={tr("Sombra de los textos")}>
-            <SelectValue placeholder={tr("Sin sombra")} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">{tr("Sin sombra")}</SelectItem>
-            <SelectItem value="subtle">{tr("Sombra sutil")}</SelectItem>
-            <SelectItem value="medium">{tr("Sombra media (elevada)")}</SelectItem>
-            <SelectItem value="dramatic">{tr("Sombra intensa / contraste")}</SelectItem>
-            <SelectItem value="glow">Resplandor luminoso (Glow)</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-    </div>
-  );
-}
-
-function FontScaleSlider({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  onChange: (value: number) => void;
-}) {
-  const pct = Math.round(value * 100);
-  const minPct = Math.round(FONT_SCALE_MIN * 100);
-  const maxPct = Math.round(FONT_SCALE_MAX * 100);
-  const defaultPct = Math.round(FONT_SCALE_DEFAULT * 100);
-
-  return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between gap-2">
-        <Label className="text-[11px] text-muted-foreground">{label}</Label>
-        <div className="flex items-center gap-1">
-          <ResetButton
-            visible={pct !== defaultPct}
-            label={`Reset ${label.toLowerCase()} to ${defaultPct}%`}
-            onClick={() => onChange(FONT_SCALE_DEFAULT)}
-          />
-          <span className="w-9 text-right text-[11px] tabular-nums text-muted-foreground">{pct}%</span>
-        </div>
-      </div>
-      <input
-        type="range"
-        min={minPct}
-        max={maxPct}
-        step={5}
-        value={pct}
-        onChange={(event) => onChange(Number(event.target.value) / 100)}
-        onDoubleClick={() => onChange(FONT_SCALE_DEFAULT)}
-        className="w-full"
-        aria-label={`${label} size`}
-        aria-valuetext={`${pct}%`}
-        title="Double-click to reset"
-      />
-    </div>
-  );
-}
-
-/** Small inline reset affordance. Always occupies its slot so the row doesn't
- * shift when it appears. */
-function ResetButton({
-  visible,
-  label,
-  onClick,
-}: {
-  visible: boolean;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      className={cn("h-5 w-5 text-muted-foreground [&_svg]:size-3", !visible && "invisible")}
-      onClick={onClick}
-      title={label}
-      aria-label={label}
-      tabIndex={visible ? 0 : -1}
-      aria-hidden={!visible}
-    >
-      <RotateCcw />
     </Button>
   );
 }
