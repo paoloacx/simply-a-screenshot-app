@@ -949,6 +949,23 @@ export function ScreenshotEditor() {
     return () => window.clearTimeout(timer);
   }, [hydrated, ready]);
 
+  const exportDevices = React.useMemo(
+    () =>
+      (Object.keys(DEVICE_LABEL) as Device[])
+        .map((id) => {
+          const slides = state.slidesByDevice[id] || [];
+          return {
+            id,
+            label: tr(DEVICE_LABEL[id] || id),
+            slideCount: slides.length,
+            starter: isStarterDeck(slides),
+          };
+        })
+        .filter((device) => device.slideCount > 0 && (!device.starter || device.id === state.device))
+        .map(({ starter: _starter, ...device }) => device),
+    [state.slidesByDevice, state.device, uiLocale],
+  );
+
   // ---------- Render ----------
 
   if (!hydrated || !ready || !framesLoaded) {
@@ -972,22 +989,6 @@ export function ScreenshotEditor() {
   };
 
   const busy = !!exporting;
-  const exportDevices = React.useMemo(
-    () =>
-      (Object.keys(DEVICE_LABEL) as Device[])
-        .map((id) => {
-          const slides = state.slidesByDevice[id] || [];
-          return {
-            id,
-            label: tr(DEVICE_LABEL[id] || id),
-            slideCount: slides.length,
-            starter: isStarterDeck(slides),
-          };
-        })
-        .filter((device) => device.slideCount > 0 && (!device.starter || device.id === state.device))
-        .map(({ starter: _starter, ...device }) => device),
-    [state.slidesByDevice, state.device, uiLocale],
-  );
 
   const exportState = exportProject ?? state;
   const exportSlides = exportState.slidesByDevice[exportState.device] || [];

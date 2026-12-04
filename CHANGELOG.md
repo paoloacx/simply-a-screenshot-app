@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.4
+
+- Fix a React hook-order crash on startup introduced in 1.0.3 (`exportDevices`
+  `useMemo` placed after the loading early return in `ScreenshotEditor`).
+
 ## 1.0.3
 
 - Upgrade Next.js to 16.5.0 to address known security advisories.
